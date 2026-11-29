@@ -4,9 +4,12 @@ import os
 import json
 import subprocess
 import requests
+import time
 import yaml
 import ipaddress
 from io import StringIO
+
+RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
 
 # 映射字典
 MAP_DICT = {'DOMAIN-SUFFIX': 'domain_suffix', 'HOST-SUFFIX': 'domain_suffix', 'host-suffix': 'domain_suffix', 'DOMAIN': 'domain', 'HOST': 'domain', 'host': 'domain',
@@ -15,21 +18,29 @@ MAP_DICT = {'DOMAIN-SUFFIX': 'domain_suffix', 'HOST-SUFFIX': 'domain_suffix', 'h
             'IP6-CIDR': 'ip_cidr','SRC-IP-CIDR': 'source_ip_cidr', 'DST-PORT': 'port',
             'SRC-PORT': 'source_port', "URL-REGEX": "domain_regex", "DOMAIN-REGEX": "domain_regex"}
 
-def read_yaml_from_url(url):
+def get_url(url):
     headers = {'User-Agent': 'Mozilla/5.0'}
-    response = requests.get(url, headers=headers)
-    response.raise_for_status()
+    for attempt in range(3):
+        try:
+            response = requests.get(url, headers=headers, timeout=30)
+        except requests.RequestException:
+            if attempt == 2:
+                raise
+        else:
+            if response.status_code not in RETRYABLE_STATUS_CODES or attempt == 2:
+                response.raise_for_status()
+                return response
+        time.sleep(2 ** attempt)
+
+def read_yaml_from_url(url):
+    response = get_url(url)
     yaml_data = yaml.safe_load(response.text)
     return yaml_data
 
 def read_list_from_url(url):
-    headers = {'User-Agent': 'Mozilla/5.0'}
-    response = requests.get(url, headers=headers)
-    if response.status_code == 200:
-        csv_data = StringIO(response.text)
-        df = pd.read_csv(csv_data, header=None, names=['pattern', 'address', 'other', 'other2', 'other3'], on_bad_lines='skip')
-    else:
-        return None
+    response = get_url(url)
+    csv_data = StringIO(response.text)
+    df = pd.read_csv(csv_data, header=None, names=['pattern', 'address', 'other', 'other2', 'other3'], on_bad_lines='skip')
     filtered_rows = []
     rules = []
     # 处理逻辑规则
