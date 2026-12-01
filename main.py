@@ -9,7 +9,8 @@ import yaml
 import ipaddress
 from io import StringIO
 
-RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+# Rule sources can temporarily return 404 for an otherwise available file.
+RETRYABLE_STATUS_CODES = {404, 429, 500, 502, 503, 504}
 
 # 映射字典
 MAP_DICT = {'DOMAIN-SUFFIX': 'domain_suffix', 'HOST-SUFFIX': 'domain_suffix', 'host-suffix': 'domain_suffix', 'DOMAIN': 'domain', 'HOST': 'domain', 'host': 'domain',
@@ -23,14 +24,20 @@ def get_url(url):
     for attempt in range(3):
         try:
             response = requests.get(url, headers=headers, timeout=30)
-        except requests.RequestException:
+        except requests.RequestException as error:
+            print(f"Fetch attempt {attempt + 1}/3 failed: {url}: {error}", flush=True)
             if attempt == 2:
                 raise
         else:
+            if response.status_code >= 400:
+                print(f"Fetch attempt {attempt + 1}/3: HTTP {response.status_code}: {url}; "
+                      f"CF-Ray: {response.headers.get('CF-Ray', '-')}", flush=True)
             if response.status_code not in RETRYABLE_STATUS_CODES or attempt == 2:
                 response.raise_for_status()
                 return response
-        time.sleep(2 ** attempt)
+        delay = 5 * 2 ** attempt
+        print(f"Retrying in {delay}s", flush=True)
+        time.sleep(delay)
 
 def read_yaml_from_url(url):
     response = get_url(url)
