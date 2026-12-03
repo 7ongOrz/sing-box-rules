@@ -7,10 +7,28 @@ import requests
 import time
 import yaml
 import ipaddress
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from io import StringIO
 
 # Rule sources can temporarily return 404 for an otherwise available file.
 RETRYABLE_STATUS_CODES = {404, 429, 500, 502, 503, 504}
+MAX_FETCH_ATTEMPTS = 5
+MAX_RETRY_DELAY = 60
+
+def get_retry_delay(response, attempt):
+    retry_after = response.headers.get('Retry-After')
+    try:
+        delay = int(retry_after)
+    except (TypeError, ValueError):
+        try:
+            retry_at = parsedate_to_datetime(retry_after)
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=timezone.utc)
+            delay = (retry_at - datetime.now(timezone.utc)).total_seconds()
+        except (TypeError, ValueError, OverflowError):
+            return min(5 * 2 ** attempt, MAX_RETRY_DELAY)
+    return max(delay, 0)
 
 # 映射字典
 MAP_DICT = {'DOMAIN-SUFFIX': 'domain_suffix', 'HOST-SUFFIX': 'domain_suffix', 'host-suffix': 'domain_suffix', 'DOMAIN': 'domain', 'HOST': 'domain', 'host': 'domain',
@@ -21,21 +39,22 @@ MAP_DICT = {'DOMAIN-SUFFIX': 'domain_suffix', 'HOST-SUFFIX': 'domain_suffix', 'h
 
 def get_url(url):
     headers = {'User-Agent': 'Mozilla/5.0'}
-    for attempt in range(3):
+    for attempt in range(MAX_FETCH_ATTEMPTS):
         try:
             response = requests.get(url, headers=headers, timeout=30)
         except requests.RequestException as error:
-            print(f"Fetch attempt {attempt + 1}/3 failed: {url}: {error}", flush=True)
-            if attempt == 2:
+            print(f"Fetch attempt {attempt + 1}/{MAX_FETCH_ATTEMPTS} failed: {url}: {error}", flush=True)
+            if attempt == MAX_FETCH_ATTEMPTS - 1:
                 raise
+            delay = min(5 * 2 ** attempt, MAX_RETRY_DELAY)
         else:
             if response.status_code >= 400:
-                print(f"Fetch attempt {attempt + 1}/3: HTTP {response.status_code}: {url}; "
+                print(f"Fetch attempt {attempt + 1}/{MAX_FETCH_ATTEMPTS}: HTTP {response.status_code}: {url}; "
                       f"CF-Ray: {response.headers.get('CF-Ray', '-')}", flush=True)
-            if response.status_code not in RETRYABLE_STATUS_CODES or attempt == 2:
+            if response.status_code not in RETRYABLE_STATUS_CODES or attempt == MAX_FETCH_ATTEMPTS - 1:
                 response.raise_for_status()
                 return response
-        delay = 5 * 2 ** attempt
+            delay = get_retry_delay(response, attempt)
         print(f"Retrying in {delay}s", flush=True)
         time.sleep(delay)
 
