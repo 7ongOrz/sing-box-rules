@@ -27,8 +27,8 @@ def get_retry_delay(response, attempt):
                 retry_at = retry_at.replace(tzinfo=timezone.utc)
             delay = (retry_at - datetime.now(timezone.utc)).total_seconds()
         except (TypeError, ValueError, OverflowError):
-            delay = 5 * 2 ** attempt
-    return min(max(delay, 0), MAX_RETRY_DELAY)
+            return min(5 * 2 ** attempt, MAX_RETRY_DELAY)
+    return max(delay, 0)
 
 # 映射字典
 MAP_DICT = {'DOMAIN-SUFFIX': 'domain_suffix', 'HOST-SUFFIX': 'domain_suffix', 'host-suffix': 'domain_suffix', 'DOMAIN': 'domain', 'HOST': 'domain', 'host': 'domain',
