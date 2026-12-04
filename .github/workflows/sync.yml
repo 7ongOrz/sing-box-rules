@@ -5,7 +5,7 @@ on:
     branches: [ main ]
   workflow_dispatch:
   schedule:
-    - cron: '1 16 * * *'  # Daily at 00:01 Beijing time (UTC+8).
+    - cron: '5 16 * * *'  # Daily at 00:05 Beijing time (UTC+8).
 
 jobs:
   build:
