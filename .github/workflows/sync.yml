@@ -5,7 +5,7 @@ on:
     branches: [ main ]
   workflow_dispatch:
   schedule:
-    - cron: '10 9 * * *'  # Daily at 17:10 Beijing time (UTC+8).
+    - cron: '0 1 * * *'  # Daily at 09:00 Beijing time (UTC+8).
 
 permissions:
   contents: write
