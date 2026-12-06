@@ -12,7 +12,9 @@ OpenAI https://magicrule.pages.dev/data/_shared/artifacts/OpenAI_rules_194f9925a
 
 输出为 `OpenAI.json` 和 `OpenAI.srs`，不受上游文件名影响。空行及以 `#` 开头的注释行会被忽略。
 
-仓库 Settings ----> Actions ----> General ----> Workflow permissions ----> Read and write permissions 勾选上
+工作流使用带有 `self-hosted`、`linux`、`x64`、`rules-builder` 标签的自托管 runner，当前运行在 GitHub 官方 runner 容器中。fork 后需要配置对应的 runner，或自行调整工作流的执行环境。
+
+发布所需的 `contents: write` 权限已在工作流中声明，无需将仓库的默认 Workflow permissions 设置为读写权限。sing-box 编译器和 Python 虚拟环境放在任务临时目录，生成文件会在任务结束时清理。
 
 规则集源文件写法eg:
 

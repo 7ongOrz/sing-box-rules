@@ -7,9 +7,12 @@ on:
   schedule:
     - cron: '10 9 * * *'  # Daily at 17:10 Beijing time (UTC+8).
 
+permissions:
+  contents: write
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, rules-builder]
 
     steps:
     - uses: actions/checkout@v5
@@ -18,16 +21,18 @@ jobs:
         SING_BOX_DEB_URL: "https://github.com/SagerNet/sing-box/releases/download/v1.10.7/sing-box_1.10.7_linux_amd64.deb"
       run: |
           set -Eeuo pipefail
-          wget -O sing-box.deb $SING_BOX_DEB_URL
-          sudo dpkg -i sing-box.deb
+          curl -fsSL "$SING_BOX_DEB_URL" -o "$RUNNER_TEMP/sing-box.deb"
+          dpkg-deb -x "$RUNNER_TEMP/sing-box.deb" "$RUNNER_TEMP/sing-box"
+          echo "$RUNNER_TEMP/sing-box/usr/bin" >> "$GITHUB_PATH"
     - name: Set up Python3
-      uses: actions/setup-python@v6
-      with:
-        python-version: 3.x
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends python3-venv
+        python3 -m venv "$RUNNER_TEMP/venv"
+        echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
     - name: Install dependencies
       run: |
-        python -m pip install --upgrade pip
-        pip install pandas requests pyyaml
+        python -m pip install --no-cache-dir pandas requests pyyaml
     - name: Prepare output directory
       run: mkdir -p ./rule
     - name: Run script
@@ -56,3 +61,6 @@ jobs:
         git commit -m "Update rules"
         git remote add origin "https://${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
         git push -f origin release
+    - name: Clean up generated files
+      if: always()
+      run: rm -rf -- rule current-release publish
